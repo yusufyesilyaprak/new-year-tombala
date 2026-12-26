@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { GameRoom, MAX_PLAYERS } = require('../gameRoom');
+const { GameRoom, MAX_PLAYERS, HOST_GRACE_MS } = require('../gameRoom');
 
 const fakeIo = { to: () => ({ emit() {} }) };
 
@@ -60,4 +60,23 @@ test('when the host leaves, the next connected person takes over', () => {
   room.removePlayer(room.hostId);
   assert.equal(room.hostId, online.id);
   assert.equal(online.isHost, true);
+});
+
+test('an offline host is replaced only after the grace period', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const room = new GameRoom('27TEST', 'Host', fakeIo);
+  const host = room.players.get(room.hostId);
+  room.attachSocket(host.id, 'socket-1');
+  const guest = room.addPlayer('Guest', 'socket-2');
+
+  room.detachSocket('socket-1');
+  t.mock.timers.tick(HOST_GRACE_MS - 1000);
+  room.attachSocket(host.id, 'socket-3');
+  t.mock.timers.tick(HOST_GRACE_MS);
+  assert.equal(room.hostId, host.id);
+
+  room.detachSocket('socket-3');
+  t.mock.timers.tick(HOST_GRACE_MS);
+  assert.equal(room.hostId, guest.id);
+  assert.equal(host.isHost, false);
 });

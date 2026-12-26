@@ -14,7 +14,7 @@ I built it to play with about 30 friends on New Year's Eve. The interface is in 
 - The server checks every mark and every claim, so nobody can win with a number that was not drawn
 - Live ranking and a warning when players are one number away from a prize
 - Refreshing the page or losing the connection does not lose your seat
-- Leave a room at any time. If the host leaves, the next player becomes the host
+- Leave a room at any time. If the host leaves or stays offline for a minute, another player becomes the host
 - Works on phones and on desktop
 - Test bots to fill a room and try the game alone
 
@@ -50,6 +50,12 @@ npx cloudflared tunnel --url http://localhost:3000
 ```
 
 Open the `trycloudflare.com` address it prints, create a room and share the invite link from the top bar.
+
+## Deploy
+
+[`render.yaml`](render.yaml) deploys the game to a free [Render](https://render.com) web service. In the Render dashboard choose **New > Blueprint** and pick this repository.
+
+The free service sleeps after 15 minutes without players, and the first visit after that takes about a minute to load. Rooms are lost when it sleeps or restarts.
 
 ## Tests
 

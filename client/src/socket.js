@@ -5,7 +5,7 @@ const socket = io(window.location.origin, {
   upgrade: false,
   autoConnect: true,
   reconnection: true,
-  reconnectionAttempts: 25,
+  reconnectionAttempts: Infinity,
   reconnectionDelay: 1500,
 });
 

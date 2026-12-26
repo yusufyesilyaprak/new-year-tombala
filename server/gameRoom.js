@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { generateCard } = require('./cardGenerator');
 
 const MAX_PLAYERS = 35;
+const HOST_GRACE_MS = 60 * 1000;
 
 const BOT_NAMES = [
   'Bot Ayşe', 'Bot Mehmet', 'Bot Zeynep', 'Bot Kaan', 'Bot Elif',
@@ -57,6 +58,8 @@ class GameRoom {
     this.socketToPlayer = new Map();
     this.botTimers = new Set();
     this.lastActivity = Date.now();
+    this.hostTimer = null;
+    this.hostOfflineSince = null;
 
     const host = this.addPlayer(hostNickname, null, true);
     this.hostId = host.id;
@@ -140,6 +143,10 @@ class GameRoom {
     player.socketId = socketId;
     player.connected = true;
     this.socketToPlayer.set(socketId, playerId);
+    if (playerId === this.hostId) {
+      this.hostOfflineSince = null;
+      clearTimeout(this.hostTimer);
+    }
     this.touch();
     return player;
   }
@@ -152,6 +159,7 @@ class GameRoom {
     if (player && player.socketId === socketId) {
       player.connected = false;
       player.socketId = null;
+      if (playerId === this.hostId) this.waitForHost();
     }
     return player;
   }
@@ -168,13 +176,44 @@ class GameRoom {
 
     if (this.hostId === playerId) {
       const people = [...this.players.values()].filter((p) => !p.isBot);
-      const nextHost = people.find((p) => p.connected) || people[0] || null;
-      this.hostId = nextHost ? nextHost.id : null;
-      if (nextHost) nextHost.isHost = true;
+      this.setHost(people.find((p) => p.connected) || people[0] || null);
     }
 
     this.touch();
     return player;
+  }
+
+  setHost(nextHost) {
+    const current = this.players.get(this.hostId);
+    if (current) current.isHost = false;
+
+    clearTimeout(this.hostTimer);
+    this.hostOfflineSince = null;
+    this.hostId = nextHost ? nextHost.id : null;
+    if (!nextHost) return;
+
+    nextHost.isHost = true;
+    if (!nextHost.connected) this.waitForHost();
+  }
+
+  // Gives a disconnected host some time to come back before someone else takes over
+  waitForHost() {
+    this.hostOfflineSince = Date.now();
+    clearTimeout(this.hostTimer);
+    this.hostTimer = setTimeout(() => {
+      if (this.replaceOfflineHost()) this.broadcastPlayers();
+    }, HOST_GRACE_MS);
+    this.hostTimer.unref();
+  }
+
+  replaceOfflineHost() {
+    if (this.hostOfflineSince === null || Date.now() - this.hostOfflineSince < HOST_GRACE_MS) {
+      return false;
+    }
+    const nextHost = [...this.players.values()].find((p) => !p.isBot && p.connected);
+    if (!nextHost) return false;
+    this.setHost(nextHost);
+    return true;
   }
 
   getCurrentTarget() {
@@ -574,6 +613,7 @@ class GameRoom {
   }
 
   destroy() {
+    clearTimeout(this.hostTimer);
     this.stopAutoTimer();
     this.clearBotTimers();
   }
@@ -583,4 +623,5 @@ module.exports = {
   GameRoom,
   createRoomCode,
   MAX_PLAYERS,
+  HOST_GRACE_MS,
 };

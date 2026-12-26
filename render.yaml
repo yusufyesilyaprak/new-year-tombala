@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: new-year-tombala
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm --prefix client ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

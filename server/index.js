@@ -6,8 +6,11 @@ const { Server } = require('socket.io');
 const { GameRoom, createRoomCode } = require('./gameRoom');
 
 const PORT = process.env.PORT || 3000;
+const MAX_ROOMS = 200;
 const ROOM_IDLE_LIMIT_MS = 3 * 60 * 60 * 1000;
 const app = express();
+
+app.get('/healthz', (req, res) => res.send('ok'));
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -69,6 +72,9 @@ io.on('connection', (socket) => {
   on('room:create', ({ nickname }, callback) => {
     try {
       detachFromRoom();
+      if (rooms.size >= MAX_ROOMS) {
+        return callback?.({ ok: false, error: 'Şu an çok fazla oda açık, biraz sonra tekrar dene.' });
+      }
       const code = generateUniqueRoomCode();
       const room = new GameRoom(code, nickname, io);
       const host = room.players.get(room.hostId);
@@ -113,6 +119,8 @@ io.on('connection', (socket) => {
         }
         player = room.addPlayer(nickname, socket.id, false, false);
       }
+      // Nobody may have been online when the host's time ran out
+      room.replaceOfflineHost();
 
       socket.join(code);
       socket.data.roomCode = code;
